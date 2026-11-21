@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Mon Frigo</title>
+  <meta name="description" content="Gère ton frigo, tes dates de péremption et tes recettes." />
+  <meta name="theme-color" content="#FFF6EC" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Mon Frigo" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <main id="app">
+    <!-- ============ DASHBOARD ============ -->
+    <section class="view active" id="view-home" data-view="home">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="today-date"></p>
+          <h1 id="greeting">Bonjour 👋</h1>
+        </div>
+        <button class="icon-btn" id="btn-settings" aria-label="Réglages">⚙️</button>
+      </header>
+      <div id="home-content"></div>
+    </section>
+
+    <!-- ============ FRIGO ============ -->
+    <section class="view" id="view-fridge" data-view="fridge">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Gestion</p>
+          <h1>Mon frigo</h1>
+        </div>
+        <span class="pill-count" id="fridge-count">0</span>
+      </header>
+      <div class="search">
+        <span>🔎</span>
+        <input type="search" id="fridge-search" placeholder="Chercher un aliment…" autocomplete="off" />
+      </div>
+      <div class="chips" id="fridge-filters">
+        <button class="chip active" data-filter="all">Tout</button>
+        <button class="chip" data-filter="soon">⏳ Bientôt</button>
+        <button class="chip" data-filter="expired">⚠️ Périmés</button>
+        <button class="chip" data-filter="fresh">🌿 Frais</button>
+      </div>
+      <div id="fridge-content"></div>
+    </section>
+
+    <!-- ============ RECETTES ============ -->
+    <section class="view" id="view-recipes" data-view="recipes">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Carnet</p>
+          <h1>Mes recettes</h1>
+        </div>
+        <span class="pill-count" id="recipe-count">0</span>
+      </header>
+      <div class="search">
+        <span>🔎</span>
+        <input type="search" id="recipe-search" placeholder="Chercher une recette…" autocomplete="off" />
+      </div>
+      <div class="chips" id="recipe-filters">
+        <button class="chip active" data-filter="all">Toutes</button>
+        <button class="chip" data-filter="ready">✅ Faisables</button>
+        <button class="chip" data-filter="fav">💖 Favorites</button>
+      </div>
+      <div id="recipes-content"></div>
+    </section>
+
+    <!-- ============ COURSES ============ -->
+    <section class="view" id="view-shop" data-view="shop">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">À acheter</p>
+          <h1>Courses</h1>
+        </div>
+        <span class="pill-count" id="shop-count">0</span>
+      </header>
+      <form class="shop-add" id="shop-form">
+        <input type="text" id="shop-input" placeholder="Ajouter un article…" autocomplete="off" />
+        <button type="submit" class="btn btn-primary">Ajouter</button>
+      </form>
+      <div id="shop-content"></div>
+    </section>
+  </main>
+
+  <!-- Bouton flottant -->
+  <button class="fab" id="fab" aria-label="Ajouter">＋</button>
+
+  <!-- Navigation -->
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" data-go="home"><span class="tab-ico">🏠</span><span>Accueil</span></button>
+    <button class="tab" data-go="fridge"><span class="tab-ico">🧊</span><span>Frigo</span></button>
+    <button class="tab" data-go="recipes"><span class="tab-ico">📖</span><span>Recettes</span></button>
+    <button class="tab" data-go="shop"><span class="tab-ico">🛒</span><span>Courses</span><i class="tab-badge" id="shop-badge"></i></button>
+  </nav>
+
+  <!-- Feuille modale -->
+  <div class="sheet-backdrop" id="sheet-backdrop"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-grip"></div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
