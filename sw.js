@@ -1,5 +1,5 @@
 /* Service worker : l'app fonctionne même hors connexion */
-const CACHE = "monfrigo-v3";
+const CACHE = "monfrigo-v4";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "manifest.json", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

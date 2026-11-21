@@ -10,7 +10,7 @@ App web (PWA) pour gérer son frigo, ses dates de péremption et ses recettes �
 - **Code couleur** : icônes vertes (frais), orange (bientôt), rouge foncé (à manger vite).
 - **Recette conseil du jour** : celle qui sauve le plus d'aliments proches de la péremption.
 - **Aliments ouverts** : « Je l'ai ouvert » raccourcit la date (ex. lait : 5 jours).
-- **Dépenses** : prix des courses partagé en deux entre Léa et Raphaël, avec le solde.
+- **Dépenses** : prix des courses partagé en deux entre Léa et Rafaël, avec le solde.
 - **Synchro à deux téléphones** via le dépôt privé `my-frigo-database` (fichier `data.json`), toutes les 15 s.
 - Sauvegarde / restauration des données, fonctionne hors connexion.
 

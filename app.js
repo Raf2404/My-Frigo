@@ -14,7 +14,7 @@
   const POLL_MS = 15000;
   const SOON_DAYS = 3;
   const COLLS = ["items", "recipes", "shopping", "expenses", "events"];
-  const PEOPLE = { raphael: "Raphaël", lea: "Léa" };
+  const PEOPLE = { raphael: "Rafaël", lea: "Léa" };
 
   const ZONES = {
     freezer: { label: "Congélateur", short: "Congélo", ico: "❄️", cls: "comp-freezer" },
@@ -503,7 +503,7 @@
     shopTab = t;
     $$("#shop-tabs button").forEach(x => x.classList.toggle("on", x.dataset.st === t));
     $("#shop-form").style.display = t === "list" ? "" : "none";
-    $("#shop-eyebrow").textContent = t === "list" ? "À acheter" : "Léa & Raphaël";
+    $("#shop-eyebrow").textContent = t === "list" ? "À acheter" : "Léa & Rafaël";
     renderShop(); renderBadges();
   }
   $("#shop-form").addEventListener("submit", e => {
@@ -535,7 +535,7 @@
       <button class="money-link" data-act="money">💶 Ajouter le prix des courses</button>`;
   }
 
-  // Solde : positif = Léa doit à Raphaël, négatif = Raphaël doit à Léa
+  // Solde : positif = Léa doit à Rafaël, négatif = Rafaël doit à Léa
   function balance() {
     let b = 0;
     state.expenses.forEach(e => {
@@ -562,7 +562,7 @@
         <div class="bal-ico">${b === 0 ? "🤝" : "💸"}</div>
         <div class="bal-main">
           ${b === 0 ? `<b>Vous êtes quittes !</b><span>Rien à se rembourser</span>`
-            : `<b>${b > 0 ? "Léa" : "Raphaël"} doit ${euro(Math.abs(b))}</b><span>à ${b > 0 ? "Raphaël" : "Léa"}</span>`}
+            : `<b>${b > 0 ? "Léa" : "Rafaël"} doit ${euro(Math.abs(b))}</b><span>à ${b > 0 ? "Rafaël" : "Léa"}</span>`}
         </div>
         ${b !== 0 ? `<button class="mini-btn" data-act="settle">On est quittes</button>` : ""}
       </div>
@@ -585,7 +585,7 @@
 
       <div class="tiles" style="margin-top:12px">
         <div class="tile" style="background:var(--lemon);--i:2;cursor:default"><div class="t-ico">🧾</div><b style="font-size:1.25rem">${euro(monthTotal)}</b><span>ce mois · ${euro(monthTotal / 2)} / pers.</span></div>
-        <div class="tile" style="background:var(--lav);--i:3;cursor:default"><div class="t-ico">👩👨</div><b style="font-size:1rem;margin-top:8px">Léa ${euro(monthBy("lea"))}<br>Raphaël ${euro(monthBy("raphael"))}</b><span>payé ce mois</span></div>
+        <div class="tile" style="background:var(--lav);--i:3;cursor:default"><div class="t-ico">👩👨</div><b style="font-size:1rem;margin-top:8px">Léa ${euro(monthBy("lea"))}<br>Rafaël ${euro(monthBy("raphael"))}</b><span>payé ce mois</span></div>
       </div>
 
       ${sorted.length ? Object.entries(groups).map(([k, list]) => `
@@ -1141,10 +1141,10 @@
         <div class="card sync-card"><b>État</b><span id="sync-live">${syncStatusText()}</span></div>
         <div class="settings-list" style="margin-top:12px">
           <button class="btn btn-mint" data-s="now">🔄 Synchroniser maintenant</button>
-          <button class="btn btn-lav" data-s="share">📲 Envoyer le code à ${me === "lea" ? "Raphaël" : "Léa"}</button>
+          <button class="btn btn-lav" data-s="share">📲 Envoyer le code à ${me === "lea" ? "Rafaël" : "Léa"}</button>
           <button class="btn btn-danger" data-s="off">Déconnecter ce téléphone</button>
         </div>
-        <p class="hint" style="margin-top:12px;line-height:1.5">Sur l'autre téléphone : ⚙️ → ☁️ Synchro → colle le code. Le code contient la clé d'accès : envoie-le seulement à ${me === "lea" ? "Raphaël" : "Léa"}.</p>`
+        <p class="hint" style="margin-top:12px;line-height:1.5">Sur l'autre téléphone : ⚙️ → ☁️ Synchro → colle le code. Le code contient la clé d'accès : envoie-le seulement à ${me === "lea" ? "Rafaël" : "Léa"}.</p>`
       : `
         <div class="field"><label for="s-code">Tu as reçu un code ? Colle-le ici</label>
           <textarea id="s-code" style="min-height:70px" placeholder="MONFRIGO-…">${prefill ? esc(prefill) : ""}</textarea></div>
