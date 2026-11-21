@@ -29,7 +29,10 @@
           <p class="eyebrow" id="today-date"></p>
           <h1 id="greeting">Bonjour 👋</h1>
         </div>
-        <button class="icon-btn" id="btn-settings" aria-label="Réglages">⚙️</button>
+        <div class="top-actions">
+          <button class="sync-pill" id="sync-pill" aria-label="Synchronisation"><i></i><span>Local</span></button>
+          <button class="icon-btn" id="btn-settings" aria-label="Réglages">⚙️</button>
+        </div>
       </header>
       <div id="home-content"></div>
     </section>
@@ -52,6 +55,7 @@
         <button class="chip" data-filter="soon">⏳ Bientôt</button>
         <button class="chip" data-filter="expired">⚠️ Périmés</button>
         <button class="chip" data-filter="fresh">🌿 Frais</button>
+        <button class="chip" data-filter="opened">📂 Ouverts</button>
       </div>
       <div id="fridge-content"></div>
     </section>
@@ -81,11 +85,15 @@
     <section class="view" id="view-shop" data-view="shop">
       <header class="topbar">
         <div>
-          <p class="eyebrow">À acheter</p>
+          <p class="eyebrow" id="shop-eyebrow">À acheter</p>
           <h1>Courses</h1>
         </div>
         <span class="pill-count" id="shop-count">0</span>
       </header>
+      <div class="seg seg-sm" id="shop-tabs">
+        <button type="button" data-st="list" class="on">🛒 Liste</button>
+        <button type="button" data-st="money">💶 Dépenses</button>
+      </div>
       <form class="shop-add" id="shop-form">
         <input type="text" id="shop-input" placeholder="Ajouter un article…" autocomplete="off" />
         <button type="submit" class="btn btn-primary">Ajouter</button>
