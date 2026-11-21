@@ -1311,4 +1311,20 @@
   setSyncState(syncOn() ? "ok" : "off");
   render();
   runSync();
+
+  /* ---------- Intro animée ---------- */
+  const splash = $("#splash");
+  if (splash) {
+    let gone = false;
+    document.body.classList.add("splashing");
+    const end = () => {
+      if (gone) return; gone = true;
+      splash.remove(); document.body.classList.remove("splashing");
+      render(); // rejoue les animations d'entrée de l'écran
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) end();
+    splash.addEventListener("animationend", e => { if (e.target === splash) end(); });
+    splash.addEventListener("click", () => { splash.style.animation = "spOut .25s ease forwards"; setTimeout(end, 260); });
+    setTimeout(end, 2600);
+  }
 })();
