@@ -233,12 +233,12 @@
     current = view;
     $$(".view").forEach(v => v.classList.toggle("active", v.dataset.view === view));
     $$(".tab").forEach(t => t.classList.toggle("active", t.dataset.go === view));
-    $("#fab").classList.toggle("hidden", view === "shop");
+    $("#fab").classList.toggle("hidden", view === "shop" && shopTab === "list");
     window.scrollTo(0, 0);
     render();
   }
   $$(".tab").forEach(t => t.addEventListener("click", () => go(t.dataset.go)));
-  $("#fab").addEventListener("click", () => current === "recipes" ? openRecipeForm() : openItemForm());
+  $("#fab").addEventListener("click", () => current === "recipes" ? openRecipeForm() : current === "shop" ? openExpenseForm() : openItemForm());
 
   function render() {
     renderBadges();
@@ -504,6 +504,7 @@
     $$("#shop-tabs button").forEach(x => x.classList.toggle("on", x.dataset.st === t));
     $("#shop-form").style.display = t === "list" ? "" : "none";
     $("#shop-eyebrow").textContent = t === "list" ? "À acheter" : "Léa & Rafaël";
+    $("#fab").classList.toggle("hidden", t === "list");
     renderShop(); renderBadges();
   }
   $("#shop-form").addEventListener("submit", e => {
@@ -532,83 +533,346 @@
       ${done.length ? `<div class="section-title"><h2>Dans le panier (${done.length})</h2><button class="link-btn" data-act="clear-done">Vider</button></div>
       <p class="hint" style="margin:-6px 2px 10px">Appuie sur « → Frigo » pour ranger un article acheté.</p>
       <div class="list">${done.map(row).join("")}</div>` : ""}
-      <button class="money-link" data-act="money">💶 Ajouter le prix des courses</button>`;
+      <button class="money-link" data-act="money">💶 Dépenses à deux</button>`;
   }
 
-  // Solde : positif = Léa doit à Rafaël, négatif = Rafaël doit à Léa
-  function balance() {
-    let b = 0;
+  /* =========================================================
+     DÉPENSES — mini Tricount (Léa & Rafaël)
+     Montants calculés en centimes pour être précis au centime.
+     ========================================================= */
+  const EXP_CATS = [
+    ["courses", "🛒", "Courses", "#D9F6EA"], ["resto", "🍽️", "Resto", "#FFE2D1"], ["loyer", "🏠", "Logement", "#E7DEFF"],
+    ["factures", "⚡", "Factures", "#FFF1C7"], ["transport", "🚗", "Transport", "#DDF0FF"], ["loisirs", "🎬", "Loisirs", "#FFE3EB"],
+    ["voyage", "✈️", "Voyage", "#DDF0FF"], ["cadeau", "🎁", "Cadeaux", "#FFE3EB"], ["sante", "💊", "Santé", "#D9F6EA"],
+    ["animaux", "🐾", "Animaux", "#FFF1C7"], ["shopping", "👕", "Shopping", "#E7DEFF"], ["autre", "📦", "Autre", "#EFEAF7"],
+  ];
+  const catOf = k => EXP_CATS.find(c => c[0] === k) || EXP_CATS[0];
+  const OTHER = p => (p === "lea" ? "raphael" : "lea");
+  const toCents = v => Math.round(Number(v) * 100);
+  const fromCents = c => c / 100;
+  const parseMoney = s => { const v = parseFloat(String(s).replace(/\s/g, "").replace(",", ".").replace(/[^\d.]/g, "")); return isFinite(v) ? Math.round(v * 100) : NaN; };
+  const centsInput = c => (c / 100).toFixed(2).replace(".", ",");
+
+  // Part de chacun (en centimes) pour une dépense
+  function sharesOf(e) {
+    const total = toCents(e.amount);
+    if (e.shares && typeof e.shares.lea === "number" && typeof e.shares.raphael === "number") return { lea: e.shares.lea, raphael: e.shares.raphael };
+    const lea = Math.floor(total / 2);
+    return { lea, raphael: total - lea }; // anciennes dépenses : moitié-moitié
+  }
+  function splitLabel(e) {
+    const s = sharesOf(e), t = toCents(e.amount);
+    if (e.split === "full_lea" || (s.lea === t && t)) return "Pour Léa uniquement";
+    if (e.split === "full_raphael" || (s.raphael === t && t)) return "Pour Rafaël uniquement";
+    if (Math.abs(s.lea - s.raphael) <= 1) return "Moitié-moitié";
+    return `Léa ${euro(fromCents(s.lea))} · Rafaël ${euro(fromCents(s.raphael))}`;
+  }
+  // Solde net de chacun : ce qu'il a payé − ce qu'il doit
+  function nets() {
+    const n = { lea: 0, raphael: 0 };
     state.expenses.forEach(e => {
-      if (e.type === "settle") b += e.payer === "lea" ? -e.amount : e.amount;
-      else b += (e.payer === "raphael" ? 1 : -1) * e.amount / 2;
+      const c = toCents(e.amount);
+      if (e.type === "settle") { n[e.payer] += c; n[OTHER(e.payer)] -= c; return; }
+      const s = sharesOf(e);
+      n[e.payer] += c; n.lea -= s.lea; n.raphael -= s.raphael;
     });
-    return Math.round(b * 100) / 100;
+    return n;
   }
+  // > 0 : Léa doit à Rafaël ; < 0 : Rafaël doit à Léa (en centimes)
+  function balanceCents() { return nets().raphael; }
+  function balance() { return fromCents(balanceCents()); }
 
+  let moneyFilter = "all";
   function renderMoney() {
-    const b = balance();
+    const b = balanceCents();
     const me = syncCfg.me || "raphael";
     const month = todayISO().slice(0, 7);
-    const shops = state.expenses.filter(e => e.type !== "settle");
-    const monthTotal = shops.filter(e => (e.date || "").startsWith(month)).reduce((s, e) => s + e.amount, 0);
-    const monthBy = p => shops.filter(e => (e.date || "").startsWith(month) && e.payer === p).reduce((s, e) => s + e.amount, 0);
-    const sorted = [...state.expenses].sort((x, y) => (y.date || "").localeCompare(x.date || "") || (y.at || 0) - (x.at || 0));
-    const groups = {};
-    sorted.forEach(e => { const k = (e.date || "").slice(0, 7); (groups[k] = groups[k] || []).push(e); });
-    const monthName = k => new Date(k + "-15T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    const spends = state.expenses.filter(e => e.type !== "settle");
+    const inMonth = e => (e.date || "").startsWith(month);
+    const monthTotal = spends.filter(inMonth).reduce((s, e) => s + toCents(e.amount), 0);
+    const myShareMonth = spends.filter(inMonth).reduce((s, e) => s + sharesOf(e)[me], 0);
+    const myPaidMonth = spends.filter(e => inMonth(e) && e.payer === me).reduce((s, e) => s + toCents(e.amount), 0);
+    const byCat = {};
+    spends.filter(inMonth).forEach(e => byCat[e.category || "courses"] = (byCat[e.category || "courses"] || 0) + toCents(e.amount));
+    const cats = Object.entries(byCat).sort((x, y) => y[1] - x[1]);
+    const maxCat = cats.length ? cats[0][1] : 1;
+
+    const list = [...state.expenses].filter(e => moneyFilter === "all" || (moneyFilter === "settle" ? e.type === "settle" : e.type !== "settle" && (e.category || "courses") === moneyFilter))
+      .sort((x, y) => (y.date || "").localeCompare(x.date || "") || (y.at || 0) - (x.at || 0));
+    const groups = [];
+    list.forEach(e => { const k = e.date || ""; const g = groups.find(x => x.k === k); g ? g.items.push(e) : groups.push({ k, items: [e] }); });
+    const dayName = iso => {
+      const d = daysLeft(iso);
+      if (d === 0) return "Aujourd'hui"; if (d === -1) return "Hier";
+      return new Date(iso + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    };
+    const monthLabel = new Date().toLocaleDateString("fr-FR", { month: "long" });
+    const debtor = b > 0 ? "lea" : "raphael";
 
     $("#shop-content").innerHTML = `
       <div class="card balance ${b === 0 ? "even" : ""}" style="--i:0">
-        <div class="bal-ico">${b === 0 ? "🤝" : "💸"}</div>
+        <div class="bal-avatars"><span class="av av-lea">👩</span><span class="av av-raphael">👨</span></div>
         <div class="bal-main">
-          ${b === 0 ? `<b>Vous êtes quittes !</b><span>Rien à se rembourser</span>`
-            : `<b>${b > 0 ? "Léa" : "Rafaël"} doit ${euro(Math.abs(b))}</b><span>à ${b > 0 ? "Rafaël" : "Léa"}</span>`}
+          ${b === 0 ? `<b>Vous êtes quittes !</b><span>Rien à se rembourser 🤝</span>`
+            : `<b>${PEOPLE[debtor]} doit ${euro(fromCents(Math.abs(b)))}</b><span>à ${PEOPLE[OTHER(debtor)]}</span>`}
         </div>
-        ${b !== 0 ? `<button class="mini-btn" data-act="settle">On est quittes</button>` : ""}
+        ${b !== 0 ? `<button class="mini-btn" data-act="settle">Rembourser</button>` : ""}
       </div>
 
-      <form class="card money-form" id="money-form" style="--i:1" autocomplete="off">
-        <span class="label">Prix des courses</span>
-        <div class="amount-row">
-          <input id="m-amount" inputmode="decimal" placeholder="0,00" required>
-          <span class="cur">€</span>
-        </div>
-        <div class="split-preview" id="m-split">Soit 0,00 € chacun</div>
-        <span class="label">Payé par</span>
-        <div class="seg" id="m-payer">${Object.entries(PEOPLE).map(([k, n]) => `<button type="button" data-p="${k}" class="${k === me ? "on" : ""}">${k === "lea" ? "👩" : "👨"} ${n}</button>`).join("")}</div>
-        <div class="field-row" style="margin-top:10px">
-          <div class="field" style="margin:0"><input id="m-note" placeholder="Magasin / note" maxlength="40"></div>
-          <div class="field" style="margin:0"><input id="m-date" type="date" value="${todayISO()}"></div>
-        </div>
-        <button class="btn btn-primary btn-block" style="margin-top:12px" type="submit">Ajouter les courses</button>
-      </form>
-
-      <div class="tiles" style="margin-top:12px">
-        <div class="tile" style="background:var(--lemon);--i:2;cursor:default"><div class="t-ico">🧾</div><b style="font-size:1.25rem">${euro(monthTotal)}</b><span>ce mois · ${euro(monthTotal / 2)} / pers.</span></div>
-        <div class="tile" style="background:var(--lav);--i:3;cursor:default"><div class="t-ico">👩👨</div><b style="font-size:1rem;margin-top:8px">Léa ${euro(monthBy("lea"))}<br>Rafaël ${euro(monthBy("raphael"))}</b><span>payé ce mois</span></div>
+      <div class="money-stats">
+        <div style="--i:1"><small>Total ${monthLabel}</small><b>${euro(fromCents(monthTotal))}</b></div>
+        <div style="--i:2"><small>Ma part</small><b>${euro(fromCents(myShareMonth))}</b></div>
+        <div style="--i:3"><small>J'ai payé</small><b>${euro(fromCents(myPaidMonth))}</b></div>
       </div>
 
-      ${sorted.length ? Object.entries(groups).map(([k, list]) => `
-        <div class="section-title"><h2 style="text-transform:capitalize">${monthName(k)}</h2>
-          <small class="muted">${euro(list.filter(e => e.type !== "settle").reduce((s, e) => s + e.amount, 0))}</small></div>
-        <div class="list">${list.map((e, n) => `<div class="row" style="--i:${n};cursor:default">
-          <div class="thumb" style="background:${e.type === "settle" ? "#DDF7EC" : e.payer === "lea" ? "#FFE3EB" : "#DDF0FF"}">${e.type === "settle" ? "🤝" : "🧾"}</div>
-          <div class="row-main"><div class="row-title">${e.type === "settle" ? `Remboursement de ${PEOPLE[e.payer]}` : esc(e.note || "Courses")}</div>
-            <div class="row-sub">${fmtShort(e.date)} · ${e.type === "settle" ? `à ${PEOPLE[e.payer === "lea" ? "raphael" : "lea"]}` : `payé par ${PEOPLE[e.payer]} · ${euro(e.amount / 2)} chacun`}</div></div>
-          <b class="amount">${euro(e.amount)}</b>
-          <button class="mini-btn" data-exp-del="${e.id}" aria-label="Supprimer">✕</button></div>`).join("")}</div>`).join("")
-        : `<div class="card empty" style="margin-top:12px"><span class="e-ico">🧾</span>Aucune dépense enregistrée.</div>`}`;
+      <button class="btn btn-primary btn-block add-exp" data-act="add-exp">＋ Nouvelle dépense</button>
 
-    let payer = me;
-    const amt = $("#m-amount");
-    const parse = () => Math.round(parseFloat(amt.value.replace(",", ".").replace(/[^\d.]/g, "")) * 100) / 100;
-    amt.addEventListener("input", () => { const v = parse(); $("#m-split").textContent = `Soit ${euro(isFinite(v) ? v / 2 : 0)} chacun`; });
-    $("#m-payer").addEventListener("click", e => { const b_ = e.target.closest("[data-p]"); if (!b_) return; payer = b_.dataset.p; $$("#m-payer button").forEach(x => x.classList.toggle("on", x === b_)); });
-    $("#money-form").addEventListener("submit", e => {
+      ${cats.length ? `<div class="card cat-bars" style="--i:4">
+        <span class="label">Par catégorie · ${monthLabel}</span>
+        ${cats.map(([k, c]) => { const C = catOf(k); return `<div class="cat-bar"><span class="cb-ico" style="background:${C[3]}">${C[1]}</span>
+          <div class="cb-main"><div class="cb-top"><b>${C[2]}</b><span>${euro(fromCents(c))}</span></div>
+          <div class="progress"><i style="width:${Math.max(4, c / maxCat * 100)}%"></i></div></div></div>`; }).join("")}
+      </div>` : ""}
+
+      ${state.expenses.length ? `<div class="chips" id="money-filters" style="margin-top:16px">
+        <button class="chip ${moneyFilter === "all" ? "active" : ""}" data-mf="all">Tout</button>
+        ${[...new Set(state.expenses.filter(e => e.type !== "settle").map(e => e.category || "courses"))].map(k => `<button class="chip ${moneyFilter === k ? "active" : ""}" data-mf="${k}">${catOf(k)[1]} ${catOf(k)[2]}</button>`).join("")}
+        ${state.expenses.some(e => e.type === "settle") ? `<button class="chip ${moneyFilter === "settle" ? "active" : ""}" data-mf="settle">🤝 Remboursements</button>` : ""}
+      </div>` : ""}
+
+      ${groups.length ? groups.map(g => `
+        <div class="day-title">${dayName(g.k)}</div>
+        <div class="list">${g.items.map((e, n) => expRow(e, n, me)).join("")}</div>`).join("")
+        : `<div class="card empty" style="margin-top:12px"><span class="e-ico">🧾</span>Aucune dépense pour l'instant.<br>Ajoute la première avec le bouton ci-dessus.</div>`}`;
+
+    $("#money-filters")?.addEventListener("click", e => { const c = e.target.closest("[data-mf]"); if (!c) return; moneyFilter = c.dataset.mf; renderMoney(); });
+  }
+
+  function expRow(e, n, me) {
+    if (e.type === "settle") {
+      return `<div class="row exp-row" style="--i:${n}" data-exp="${e.id}">
+        <div class="thumb" style="background:#DDF7EC">🤝</div>
+        <div class="row-main"><div class="row-title">${PEOPLE[e.payer]} → ${PEOPLE[OTHER(e.payer)]}</div><div class="row-sub">Remboursement</div></div>
+        <div class="exp-amt"><b class="amount">${euro(e.amount)}</b></div></div>`;
+    }
+    const C = catOf(e.category || "courses");
+    const s = sharesOf(e);
+    const impact = (e.payer === me ? toCents(e.amount) : 0) - s[me];
+    return `<div class="row exp-row" style="--i:${n}" data-exp="${e.id}">
+      <div class="thumb" style="background:${C[3]}">${esc(e.icon || C[1])}</div>
+      <div class="row-main"><div class="row-title">${esc(e.title || e.note || C[2])}</div>
+        <div class="row-sub">Payé par ${PEOPLE[e.payer]} · ${splitLabel(e)}</div></div>
+      <div class="exp-amt"><b class="amount">${euro(e.amount)}</b>
+        ${impact ? `<small class="${impact > 0 ? "pos" : "neg"}">${impact > 0 ? "+" : "−"}${euro(fromCents(Math.abs(impact)))}</small>` : `<small class="zero">—</small>`}</div></div>`;
+  }
+
+  /* ---------- Formulaire dépense ---------- */
+  function openExpenseForm(id = null) {
+    const ex = id ? state.expenses.find(x => x.id === id) : null;
+    const me = syncCfg.me || "raphael";
+    const d = ex ? { ...ex, category: ex.category || "courses", title: ex.title || ex.note || "", split: ex.split || "custom" }
+      : { category: "courses", icon: null, title: "", amount: 0, payer: me, date: todayISO(), split: "equal" };
+    if (ex && !ex.split) { const s = sharesOf(ex); d.split = Math.abs(s.lea - s.raphael) <= 1 ? "equal" : "custom"; }
+    let total = ex ? toCents(ex.amount) : 0;
+    let custom = ex ? sharesOf(ex) : { lea: 0, raphael: 0 };
+
+    openSheet(`${head(ex ? "Modifier la dépense" : "Nouvelle dépense")}
+      <form id="exp-form" autocomplete="off">
+        <div class="exp-top">
+          <button type="button" class="exp-icon" id="e-icon" style="background:${catOf(d.category)[3]}">${esc(d.icon || catOf(d.category)[1])}</button>
+          <div class="field" style="flex:1;margin:0"><label for="e-title">Titre</label>
+            <input id="e-title" maxlength="40" placeholder="${catOf(d.category)[2]}" value="${esc(d.title)}"></div>
+        </div>
+        <div class="cat-grid" id="e-cats">${EXP_CATS.map(([k, ico, lab, col]) => `<button type="button" data-cat="${k}" class="${d.category === k ? "on" : ""}" style="--c:${col}"><span>${ico}</span>${lab}</button>`).join("")}</div>
+
+        <div class="field" style="margin-top:14px"><span class="label">Montant</span>
+          <div class="amount-row"><input id="e-amount" inputmode="decimal" placeholder="0,00" value="${total ? centsInput(total) : ""}"><span class="cur">€</span></div></div>
+
+        <div class="field"><span class="label">Payé par</span>
+          <div class="seg" id="e-payer">${Object.entries(PEOPLE).map(([k, n]) => `<button type="button" data-p="${k}" class="${k === d.payer ? "on" : ""}">${k === "lea" ? "👩" : "👨"} ${n}</button>`).join("")}</div></div>
+
+        <div class="field"><span class="label">Pour qui ?</span>
+          <div class="split-opts" id="e-split">
+            <button type="button" data-s="equal"><b>½</b>Moitié-moitié</button>
+            <button type="button" data-s="full_lea"><b>👩</b>Tout pour Léa</button>
+            <button type="button" data-s="full_raphael"><b>👨</b>Tout pour Rafaël</button>
+            <button type="button" data-s="custom"><b>✏️</b>Personnalisé</button>
+          </div>
+          <div class="custom-split" id="e-custom">
+            <div class="cs-row"><span class="av av-lea">👩</span><b>Léa</b>
+              <div class="cs-in"><input id="c-lea" inputmode="decimal" placeholder="0,00"><span>€</span></div>
+              <div class="cs-in pct"><input id="p-lea" inputmode="decimal" placeholder="0"><span>%</span></div></div>
+            <input type="range" id="c-slider" min="0" max="100" step="1" value="50" aria-label="Répartition">
+            <div class="cs-row"><span class="av av-raphael">👨</span><b>Rafaël</b>
+              <div class="cs-in"><input id="c-raphael" inputmode="decimal" placeholder="0,00"><span>€</span></div>
+              <div class="cs-in pct"><input id="p-raphael" inputmode="decimal" placeholder="0"><span>%</span></div></div>
+          </div>
+          <div class="split-summary" id="e-sum"></div>
+        </div>
+
+        <div class="field"><label for="e-date">Date</label><input id="e-date" type="date" value="${d.date || todayISO()}"></div>
+        <button class="btn btn-primary btn-block" type="submit">${ex ? "Enregistrer" : "Ajouter la dépense"}</button>
+        ${ex ? `<button type="button" class="btn btn-danger btn-block" style="margin-top:10px" id="e-del">Supprimer la dépense</button>` : ""}
+      </form>`);
+
+    const iconBtn = $("#e-icon"), titleIn = $("#e-title"), amtIn = $("#e-amount");
+    const cL = $("#c-lea"), cR = $("#c-raphael"), pL = $("#p-lea"), pR = $("#p-raphael"), slider = $("#c-slider");
+    let iconCycle = 0;
+
+    const sharesNow = () => {
+      if (d.split === "equal") { const l = Math.floor(total / 2); return { lea: l, raphael: total - l }; }
+      if (d.split === "full_lea") return { lea: total, raphael: 0 };
+      if (d.split === "full_raphael") return { lea: 0, raphael: total };
+      return { ...custom };
+    };
+    const pct = c => (total ? Math.round(c / total * 1000) / 10 : 0);
+    const fillCustom = (skip) => {
+      if (skip !== cL) cL.value = centsInput(custom.lea);
+      if (skip !== cR) cR.value = centsInput(custom.raphael);
+      if (skip !== pL) pL.value = String(pct(custom.lea)).replace(".", ",");
+      if (skip !== pR) pR.value = String(pct(custom.raphael)).replace(".", ",");
+      if (skip !== slider) slider.value = total ? Math.round(custom.lea / total * 100) : 50;
+    };
+    const refresh = (skip) => {
+      $$("#e-split button").forEach(b => b.classList.toggle("on", b.dataset.s === d.split));
+      $("#e-custom").classList.toggle("open", d.split === "custom");
+      if (d.split === "custom") fillCustom(skip);
+      const s = sharesNow(), sum = s.lea + s.raphael;
+      const ok = total > 0 && sum === total;
+      const other = OTHER(d.payer);
+      const owes = s[other];
+      $("#e-sum").innerHTML = !total ? "Indique un montant 💶"
+        : !ok ? `⚠️ La répartition fait ${euro(fromCents(sum))} au lieu de ${euro(fromCents(total))}`
+        : owes ? `<b>${PEOPLE[other]}</b> devra <b>${euro(fromCents(owes))}</b> à ${PEOPLE[d.payer]}`
+        : `Personne ne doit rien : c'est pour ${PEOPLE[d.payer]} 👍`;
+      $("#e-sum").classList.toggle("warn", total > 0 && !ok);
+    };
+
+    // Catégorie / icône
+    $("#e-cats").addEventListener("click", e => {
+      const b = e.target.closest("[data-cat]"); if (!b) return;
+      d.category = b.dataset.cat; d.icon = null; iconCycle = 0;
+      $$("#e-cats button").forEach(x => x.classList.toggle("on", x === b));
+      const C = catOf(d.category); iconBtn.textContent = C[1]; iconBtn.style.background = C[3]; titleIn.placeholder = C[2];
+      iconBtn.classList.remove("bump"); void iconBtn.offsetWidth; iconBtn.classList.add("bump");
+    });
+    const ICON_ALT = { courses: ["🛒", "🧺", "🥖", "🥦"], resto: ["🍽️", "🍕", "🍔", "🍣", "☕", "🍻"], loyer: ["🏠", "🛋️", "🔑"], factures: ["⚡", "💧", "📶", "📱", "🔥"],
+      transport: ["🚗", "⛽", "🚆", "🅿️", "🚕"], loisirs: ["🎬", "🎮", "🎳", "🎟️", "🎤"], voyage: ["✈️", "🏨", "🏖️", "🧳"], cadeau: ["🎁", "💐", "🎂"],
+      sante: ["💊", "🩺", "🦷"], animaux: ["🐾", "🐶", "🐱"], shopping: ["👕", "👟", "🛍️", "💄"], autre: ["📦", "🧾", "💡", "🧹"] };
+    iconBtn.addEventListener("click", () => {
+      const alts = ICON_ALT[d.category] || ["📦"];
+      iconCycle = (iconCycle + 1) % alts.length; d.icon = alts[iconCycle]; iconBtn.textContent = d.icon;
+      iconBtn.classList.remove("bump"); void iconBtn.offsetWidth; iconBtn.classList.add("bump");
+    });
+
+    // Montant
+    amtIn.addEventListener("input", () => {
+      const prevTotal = total; const v = parseMoney(amtIn.value); total = isFinite(v) && v > 0 ? v : 0;
+      // en personnalisé, on garde les proportions
+      if (d.split === "custom") {
+        const ratio = prevTotal ? custom.lea / prevTotal : .5;
+        custom.lea = Math.round(total * ratio); custom.raphael = total - custom.lea;
+      }
+      refresh(amtIn);
+    });
+    $("#e-payer").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; d.payer = b.dataset.p; $$("#e-payer button").forEach(x => x.classList.toggle("on", x === b)); refresh(); });
+    $("#e-split").addEventListener("click", e => {
+      const b = e.target.closest("[data-s]"); if (!b) return;
+      if (b.dataset.s === "custom" && d.split !== "custom") custom = sharesNow();
+      d.split = b.dataset.s; refresh(); haptic();
+    });
+    // Personnalisé : montants, % et curseur liés (l'autre se calcule tout seul)
+    const setFrom = (who, cents, src) => {
+      cents = Math.max(0, Math.min(total, cents));
+      custom[who] = cents; custom[OTHER(who)] = total - cents; refresh(src);
+    };
+    cL.addEventListener("input", () => { const v = parseMoney(cL.value); if (isFinite(v)) setFrom("lea", v, cL); });
+    cR.addEventListener("input", () => { const v = parseMoney(cR.value); if (isFinite(v)) setFrom("raphael", v, cR); });
+    pL.addEventListener("input", () => { const v = parseFloat(pL.value.replace(",", ".")); if (isFinite(v)) setFrom("lea", Math.round(total * Math.min(100, v) / 100), pL); });
+    pR.addEventListener("input", () => { const v = parseFloat(pR.value.replace(",", ".")); if (isFinite(v)) setFrom("raphael", Math.round(total * Math.min(100, v) / 100), pR); });
+    slider.addEventListener("input", () => setFrom("lea", Math.round(total * Number(slider.value) / 100), slider));
+    [cL, cR, pL, pR].forEach(i => i.addEventListener("blur", () => refresh()));
+
+    $("#e-del")?.addEventListener("click", e => {
+      if (!confirmInline(e.currentTarget, "Appuie encore pour supprimer")) return;
+      state.expenses = state.expenses.filter(x => x.id !== ex.id); save(); closeSheet(); render(); toast("Dépense supprimée");
+    });
+    $("#exp-form").addEventListener("submit", e => {
       e.preventDefault();
-      const v = parse(); if (!isFinite(v) || v <= 0) { toast("Indique un montant 💶"); return; }
-      state.expenses.push({ id: uid(), type: "shop", amount: v, payer, note: $("#m-note").value.trim(), date: $("#m-date").value || todayISO(), at: Date.now() });
-      save(); renderMoney(); renderBadges(); toast(`🧾 ${euro(v)} ajoutés · ${euro(v / 2)} chacun`); burst(["💶", "✨"]);
+      const s = sharesNow();
+      if (!total) { toast("Indique un montant 💶"); amtIn.focus(); return; }
+      if (s.lea + s.raphael !== total) { toast("⚠️ La répartition ne tombe pas juste"); return; }
+      const rec = { type: "shop", category: d.category, icon: d.icon || null, title: titleIn.value.trim() || catOf(d.category)[2],
+        amount: fromCents(total), payer: d.payer, split: d.split, shares: s, date: $("#e-date").value || todayISO() };
+      const target = ex && state.expenses.find(x => x.id === ex.id);
+      if (target) { Object.assign(target, rec); delete target.note; }
+      else state.expenses.push({ id: uid(), at: Date.now(), ...rec });
+      save(); closeSheet(); render();
+      const other = OTHER(d.payer);
+      toast(s[other] ? `🧾 ${PEOPLE[other]} doit ${euro(fromCents(s[other]))} à ${PEOPLE[d.payer]}` : "🧾 Dépense ajoutée");
+      if (!ex) burst([d.icon || catOf(d.category)[1], "✨"]);
+    });
+    refresh();
+    if (!ex) setTimeout(() => amtIn.focus(), 350);
+  }
+
+  /* ---------- Détail d'une dépense ---------- */
+  function openExpenseDetail(id) {
+    const e = state.expenses.find(x => x.id === id); if (!e) return;
+    if (e.type === "settle") {
+      openSheet(`${head("Remboursement")}
+        <div class="exp-hero"><div class="exp-icon big" style="background:#DDF7EC">🤝</div>
+          <div class="exp-big">${euro(e.amount)}</div>
+          <p class="hint" style="font-size:.95rem">${PEOPLE[e.payer]} a remboursé ${PEOPLE[OTHER(e.payer)]} · ${fmtDate(e.date)}</p></div>
+        <button class="btn btn-danger btn-block" id="d-del">Supprimer ce remboursement</button>`);
+    } else {
+      const C = catOf(e.category || "courses"), s = sharesOf(e), t = toCents(e.amount);
+      const line = p => `<div class="share-line"><span class="av av-${p}">${p === "lea" ? "👩" : "👨"}</span>
+        <div class="sl-main"><b>${PEOPLE[p]}</b><small>${e.payer === p ? `a payé ${euro(e.amount)}` : "n'a pas payé"}</small></div>
+        <div class="sl-amt"><b>${euro(fromCents(s[p]))}</b><small>${t ? Math.round(s[p] / t * 1000) / 10 : 0} %</small></div></div>`;
+      const other = OTHER(e.payer);
+      openSheet(`${head("Dépense")}
+        <div class="exp-hero">
+          <div class="exp-icon big" style="background:${C[3]}">${esc(e.icon || C[1])}</div>
+          <h2 style="font-size:1.35rem;margin-top:10px">${esc(e.title || e.note || C[2])}</h2>
+          <div class="exp-big">${euro(e.amount)}</div>
+          <p class="hint" style="font-size:.9rem">${C[2]} · ${fmtDate(e.date)} · payé par <b>${PEOPLE[e.payer]}</b></p>
+        </div>
+        <span class="label">Répartition · ${splitLabel(e)}</span>
+        <div class="card share-card">${line("lea")}${line("raphael")}</div>
+        <div class="split-summary" style="margin:12px 0 16px">${s[other] ? `<b>${PEOPLE[other]}</b> doit <b>${euro(fromCents(s[other]))}</b> à ${PEOPLE[e.payer]} pour cette dépense` : `Personne ne doit rien sur cette dépense 👍`}</div>
+        <div class="btn-row">
+          <button class="btn btn-lav" id="d-edit">✏️ Modifier</button>
+          <button class="btn btn-danger" id="d-del">Supprimer</button>
+        </div>`);
+      $("#d-edit").addEventListener("click", () => openExpenseForm(e.id));
+    }
+    $("#d-del").addEventListener("click", ev => {
+      if (!confirmInline(ev.currentTarget, "Appuie encore pour confirmer")) return;
+      state.expenses = state.expenses.filter(x => x.id !== e.id); save(); closeSheet(); render(); toast("Supprimé");
+    });
+  }
+
+  /* ---------- Remboursement (total ou partiel) ---------- */
+  function openSettle() {
+    const b = balanceCents(); if (!b) return;
+    const debtor = b > 0 ? "lea" : "raphael", creditor = OTHER(debtor), due = Math.abs(b);
+    openSheet(`${head("Rembourser")}
+      <div class="settle-hero"><span class="av av-${debtor} big">${debtor === "lea" ? "👩" : "👨"}</span><span class="arrow">→</span><span class="av av-${creditor} big">${creditor === "lea" ? "👩" : "👨"}</span></div>
+      <p class="hint" style="text-align:center;font-size:.95rem;margin-bottom:14px"><b>${PEOPLE[debtor]}</b> rembourse <b>${PEOPLE[creditor]}</b></p>
+      <div class="amount-row"><input id="s-amt" inputmode="decimal" value="${centsInput(due)}"><span class="cur">€</span></div>
+      <div class="quick-dates" style="justify-content:center;margin-top:10px">
+        <button type="button" data-q="1">Tout (${euro(fromCents(due))})</button><button type="button" data-q=".5">La moitié</button>
+      </div>
+      <button class="btn btn-primary btn-block" id="s-ok" style="margin-top:16px">Valider le remboursement</button>`);
+    const inp = $("#s-amt");
+    $$(".quick-dates [data-q]", body).forEach(q => q.addEventListener("click", () => inp.value = centsInput(Math.round(due * Number(q.dataset.q)))));
+    $("#s-ok").addEventListener("click", () => {
+      const v = parseMoney(inp.value);
+      if (!isFinite(v) || v <= 0) { toast("Montant invalide"); return; }
+      state.expenses.push({ id: uid(), type: "settle", amount: fromCents(v), payer: debtor, date: todayISO(), at: Date.now() });
+      save(); closeSheet(); render();
+      toast(v >= due ? "🤝 Vous êtes quittes !" : `🤝 Reste ${euro(fromCents(due - v))}`); burst(["🤝", "💶", "✨"]);
     });
   }
 
@@ -622,8 +886,8 @@
     const gf = t.closest("[data-goto-filter]");
     if (gf) { filters.fridge = gf.dataset.gotoFilter; syncChips("#fridge-filters", filters.fridge); return go("fridge"); }
 
-    const ed = t.closest("[data-exp-del]");
-    if (ed) { if (!confirmInline(ed, "Sûr ?")) return; state.expenses = state.expenses.filter(x => x.id !== ed.dataset.expDel); save(); renderMoney(); renderBadges(); return; }
+    const ex = t.closest("[data-exp]");
+    if (ex) return openExpenseDetail(ex.dataset.exp);
     const sd = t.closest("[data-shop-del]");
     if (sd) { state.shopping = state.shopping.filter(s => s.id !== sd.dataset.shopDel); save(); renderShop(); renderBadges(); return; }
     const sf = t.closest("[data-shop-fridge]");
@@ -644,12 +908,8 @@
       if (a === "sync") openSyncSheet();
       if (a === "money") setShopTab("money");
       if (a === "clear-done") { state.shopping = state.shopping.filter(s => !s.done); save(); renderShop(); renderBadges(); toast("🧹 Panier vidé"); }
-      if (a === "settle") {
-        const b = balance(); if (!b) return;
-        if (!confirmInline(act, "Confirmer ?")) return;
-        state.expenses.push({ id: uid(), type: "settle", amount: Math.abs(b), payer: b > 0 ? "lea" : "raphael", date: todayISO(), at: Date.now() });
-        save(); renderMoney(); toast("🤝 Vous êtes quittes !"); burst(["🤝", "💶", "✨"]);
-      }
+      if (a === "settle") openSettle();
+      if (a === "add-exp") openExpenseForm();
     }
   });
 
@@ -1270,8 +1530,9 @@
     );
     addToShopping("Parmesan"); addToShopping("Pâtes");
     state.expenses.push(
-      { id: uid(), type: "shop", amount: 64.8, payer: "raphael", note: "Leclerc", date: addDays(-3), at: Date.now() - 2 },
-      { id: uid(), type: "shop", amount: 23.4, payer: "lea", note: "Marché", date: addDays(-1), at: Date.now() - 1 });
+      { id: uid(), type: "shop", category: "courses", title: "Leclerc", amount: 64.8, payer: "raphael", split: "equal", shares: { lea: 3240, raphael: 3240 }, date: addDays(-3), at: Date.now() - 3 },
+      { id: uid(), type: "shop", category: "resto", icon: "🍕", title: "Pizza du vendredi", amount: 23.4, payer: "lea", split: "equal", shares: { lea: 1170, raphael: 1170 }, date: addDays(-1), at: Date.now() - 2 },
+      { id: uid(), type: "shop", category: "shopping", title: "Pull de Rafaël", amount: 39.99, payer: "lea", split: "full_raphael", shares: { lea: 0, raphael: 3999 }, date: todayISO(), at: Date.now() - 1 });
     save(); render(); toast("🎁 Exemples ajoutés !"); burst(["🍓", "🥕", "🧀", "✨"]);
   }
 
